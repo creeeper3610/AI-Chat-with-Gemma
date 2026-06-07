@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>単一ファイル型 Gemma チャット</title>
+    <style>
+        /* CSSをここに集約 */
+        body { font-family: sans-serif; max-width: 600px; margin: 20px auto; padding: 0 10px; }
+        #status-container { background: #f0f0f0; padding: 10px; border-radius: 5px; margin-bottom: 20px; }
+        progress { width: 100%; height: 20px; }
+        #chat-box { border: 1px solid #ccc; height: 300px; overflow-y: auto; padding: 10px; margin-bottom: 10px; background: #fafafa; }
+        .input-area { display: flex; gap: 10px; }
+        input { flex: 1; padding: 10px; }
+        button { padding: 10px 20px; }
+    </style>
+</head>
+<body>
+
+    <h1>ブラウザ完結型 Gemma チャット</h1>
+    
+    <div id="status-container">
+        <p id="status-text">モデルの準備中（初回は数GBのダウンロードが発生します）...</p>
+        <progress id="progress-bar" value="0" max="100"></progress>
+    </div>
+
+    <div id="chat-box"></div>
+    
+    <div class="input-area">
+        <input type="text" id="user-input" placeholder="メッセージを入力..." disabled>
+        <button id="send-btn" disabled>送信</button>
+    </div>
+
+    <!-- JavaScriptをここに集約（type="module"が必須） -->
+    <script type="module">
+        // 外部のCDNからWebLLMライブラリを直接読み込む
+        import * as webllm from "https://esm.run";
+
+        const statusText = document.getElementById("status-text");
+        const progressBar = document.getElementById("progress-bar");
+        const userInput = document.getElementById("user-input");
+        const sendBtn = document.getElementById("send-btn");
+        const chatBox = document.getElementById("chat-box");
+
+        // 動かす軽量なGemmaモデルを指定
+        const selectedModel = "gemma-2b-it-q4f32_1-MLC"; 
+        let engine;
+
+        async function initAI() {
+            try {
+                // AIエンジンの初期化（ブラウザのIndexedDBを自動で確認・保存）
+                engine = await webllm.CreateMLCEngine(
+                    selectedModel,
+                    {
+                        initProgressCallback: (report) => {
+                            statusText.innerText = report.text;
+                            progressBar.value = report.progress * 100;
+                        }
+                    }
+                );
+
+                statusText.innerText = "準備完了！2回目以降はダウンロードなしで即起動します。";
+                userInput.disabled = false;
+                sendBtn.disabled = false;
+            } catch (error) {
+                statusText.innerText = "エラーが発生しました。WebGPUが未対応の可能性があります。";
+                console.error(error);
+            }
+        }
+
+        // 送信ボタンの処理
+        sendBtn.addEventListener("click", async () => {
+            const text = userInput.value;
+            if (!text) return;
+
+            userInput.value = "";
+            chatBox.innerHTML += `<div><strong>あなた:</strong> ${text}</div>`;
+            
+            // AIの返答を生成
+            const messages = [{ role: "user", content: text }];
+            const reply = await engine.chat.completions.create({ messages });
+            const aiResponse = reply.choices[0].message.content;
+            
+            chatBox.innerHTML += `<div><strong>Gemma:</strong> ${aiResponse}</div>`;
+            chatBox.scrollTop = chatBox.scrollHeight;
+        });
+
+        // 起動
+        initAI();
+    </script>
+</body>
+</html>
